@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Education Placement Dashboard — integration.html</title>
+  <!-- Tailwind Play CDN for quick styling (good for prototype; replace with proper build for production) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Heroicons for icons -->
+  <script src="https://unpkg.com/feather-icons"></script>
+  <!-- Chart.js for charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* small extra tweaks */
+    .table-fixed thead th { position: sticky; top: 0; background: rgba(255,255,255,0.9); z-index: 10; }
+    .badge { @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <div class="min-h-screen p-6">
+    <header class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-4">
+        <div class="rounded-lg bg-white p-3 shadow inline-flex items-center gap-3">
+          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather"><path d="M21 16V8a2 2 0 0 0-2-2h-6L9 4H5a2 2 0 0 0-2 2v12"/></svg>
+          <div>
+            <h1 class="text-lg font-semibold">Placement Dashboard</h1>
+            <p class="text-sm text-slate-500">Education — Colleges & Companies view</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <div class="bg-white p-2 rounded shadow flex items-center gap-2">
+          <input id="globalSearch" type="text" placeholder="Search students, company..." class="outline-none px-3 py-2 w-64" />
+          <button id="exportCsv" class="px-3 py-2 bg-indigo-600 text-white rounded">Export CSV</button>
+        </div>
+
+        <div class="bg-white p-2 rounded shadow">
+          <button id="refreshBtn" class="px-3 py-2">Refresh</button>
+        </div>
+
+        <div class="bg-white p-2 rounded shadow">
+          <span id="realtimeIndicator" class="text-xs text-green-600">● Live</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-12 gap-6">
+      <!-- Left column: KPIs & Charts -->
+      <section class="col-span-12 lg:col-span-4 space-y-4">
+        <div class="bg-white p-4 rounded-lg shadow">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-medium">Key Metrics</h2>
+            <small class="text-xs text-slate-500">Updated: <span id="lastUpdated">-</span></small>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3 bg-slate-50 rounded">
+              <div class="text-xs text-slate-500">Total Students</div>
+              <div id="kpiTotal" class="text-2xl font-bold">0</div>
+            </div>
+            <div class="p-3 bg-slate-50 rounded">
+              <div class="text-xs text-slate-500">Placed</div>
+              <div id="kpiPlaced" class="text-2xl font-bold text-green-600">0</div>
+            </div>
+            <div class="p-3 bg-slate-50 rounded">
+              <div class="text-xs text-slate-500">On Hold</div>
+              <div id="kpiHold" class="text-2xl font-bold text-amber-600">0</div>
+            </div>
+            <div class="p-3 bg-slate-50 rounded">
+              <div class="text-xs text-slate-500">Rejected</div>
+              <div id="kpiRejected" class="text-2xl font-bold text-red-600">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 rounded-lg shadow">
+          <h3 class="text-sm font-medium mb-3">Placement Trend (Last 6 months)</h3>
+          <canvas id="trendChart" height="180"></canvas>
+        </div>
+
+        <div class="bg-white p-4 rounded-lg shadow">
+          <h3 class="text-sm font-medium mb-3">Company Distribution</h3>
+          <canvas id="companyChart" height="180"></canvas>
+        </div>
+
+      </section>
+
+      <!-- Right column: Table -->
+      <section class="col-span-12 lg:col-span-8">
+        <div class="bg-white p-4 rounded-lg shadow mb-4">
+          <div class="flex items-center gap-3 mb-3">
+            <label class="text-sm text-slate-600">Filter by:</label>
+            <select id="filterCollege" class="px-3 py-2 border rounded">
+              <option value="all">All Colleges</option>
+            </select>
+            <select id="filterStatus" class="px-3 py-2 border rounded">
+              <option value="all">All Status</option>
+              <option value="placed">Placed</option>
+              <option value="hold">On Hold</option>
+              <option value="rejected">Rejected</option>
+              <option value="open">Open</option>
+            </select>
+
+            <div class="ml-auto text-sm text-slate-500">Rows per page:
+              <select id="rowsPerPage" class="px-2 py-1 border rounded ml-2">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y table-fixed">
+              <thead class="bg-slate-100">
+                <tr>
+                  <th class="p-2 text-left w-14">#</th>
+                  <th class="p-2 text-left">Student</th>
+                  <th class="p-2 text-left">College</th>
+                  <th class="p-2 text-left">Degree</th>
+                  <th class="p-2 text-left">Company</th>
+                  <th class="p-2 text-left">Role</th>
+                  <th class="p-2 text-left">Status</th>
+                  <th class="p-2 text-left">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tableBody" class="bg-white divide-y"></tbody>
+            </table>
+          </div>
+
+          <div class="mt-3 flex items-center justify-between">
+            <div class="text-sm text-slate-500">Showing <span id="showingRange">0</span> of <span id="totalCount">0</span></div>
+            <div>
+              <button id="prevPage" class="px-3 py-1 border rounded mr-2">Prev</button>
+              <button id="nextPage" class="px-3 py-1 border rounded">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="detailsPanel" class="bg-white p-4 rounded-lg shadow hidden">
+          <!-- Populated dynamically -->
+        </div>
+
+      </section>
+    </main>
+
+    <footer class="mt-6 text-center text-xs text-slate-500">Prototype • integration.html • Demo data only</footer>
+  </div>
+
+  <!-- Modal for student actions -->
+  <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center">
+    <div class="bg-white rounded-lg p-4 w-11/12 max-w-xl">
+      <h3 class="text-lg font-semibold mb-2">Update Status</h3>
+      <div id="modalContent"></div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="modalCancel" class="px-4 py-2 border rounded">Cancel</button>
+        <button id="modalSave" class="px-4 py-2 bg-indigo-600 text-white rounded">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // -------------------- Mock dataset --------------------
+    let students = [];
+    const colleges = ['Govt Engineering College', 'Institute of Tech', 'City College', 'National Institute'];
+    const companies = ['AlphaSoft','Beta Systems','Gamma Consulting','Delta Solutions','Epsilon Labs'];
+    const roles = ['Software Engineer','Data Analyst','System Engineer','QA Engineer','Intern'];
+    const statuses = ['open','placed','hold','rejected'];
+
+    function seedData(count=120){
+      const arr=[];
+      for(let i=1;i<=count;i++){
+        const college = colleges[Math.floor(Math.random()*colleges.length)];
+        const company = Math.random()>0.6 ? companies[Math.floor(Math.random()*companies.length)] : '';
+        const status = company? (Math.random()>0.6? 'placed' : (Math.random()>0.7? 'hold': 'rejected')) : 'open';
+        arr.push({
+          id: i,
+          name: `Student ${i}`,
+          college,
+          degree: Math.random()>0.5? 'B.Tech':'BSc',
+          company: company,
+          role: status==='placed'? roles[Math.floor(Math.random()*roles.length)] : '',
+          status,
+          ctc: status==='placed'? (3 + Math.floor(Math.random()*12)) + ' LPA' : ''
+        })
+      }
+      return arr;
+    }
+
+    // -------------------- App state --------------------
+    let state = {
+      page: 1,
+      perPage: 10,
+      filterCollege: 'all',
+      filterStatus: 'all',
+      search: ''
+    }
+
+    // -------------------- Utilities --------------------
+    function formatBadge(status){
+      switch(status){
+        case 'placed': return `<span class="px-2 py-1 rounded-full text-xs bg-green-100 text-green-800">Placed</span>`;
+        case 'hold': return `<span class="px-2 py-1 rounded-full text-xs bg-amber-100 text-amber-800">On Hold</span>`;
+        case 'rejected': return `<span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-800">Rejected</span>`;
+        default: return `<span class="px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-700">Open</span>`;
+      }
+    }
+
+    // -------------------- Rendering --------------------
+    function renderTable(){
+      const tbody = document.getElementById('tableBody');
+      let data = students.slice();
+
+      // Filters
+      if(state.filterCollege!=='all') data = data.filter(s => s.college === state.filterCollege);
+      if(state.filterStatus!=='all') data = data.filter(s => s.status === state.filterStatus);
+      if(state.search) {
+        const q = state.search.toLowerCase();
+        data = data.filter(s => (s.name + ' ' + s.college + ' ' + s.company + ' ' + s.role).toLowerCase().includes(q));
+      }
+
+      const total = data.length;
+      document.getElementById('totalCount').textContent = total;
+
+      const start = (state.page-1)*state.perPage;
+      const paged = data.slice(start, start + state.perPage);
+
+      tbody.innerHTML = '';
+      paged.forEach((s, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2">${start + idx + 1}</td>
+          <td class="p-2">${s.name}</td>
+          <td class="p-2">${s.college}</td>
+          <td class="p-2">${s.degree}</td>
+          <td class="p-2">${s.company || '-'}</td>
+          <td class="p-2">${s.role || '-'}</td>
+          <td class="p-2">${formatBadge(s.status)}</td>
+          <td class="p-2">
+            <button class="px-2 py-1 mr-2 border rounded text-sm" onclick="openDetails(${s.id})">View</button>
+            <button class="px-2 py-1 border rounded text-sm" onclick="openModal(${s.id})">Update</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('showingRange').textContent = `${Math.min(total, start+1)} - ${Math.min(total, start + paged.length)}`;
+
+    }
+
+    function renderKPIs(){
+      document.getElementById('kpiTotal').textContent = students.length;
+      const placed = students.filter(s => s.status==='placed').length;
+      const hold = students.filter(s => s.status==='hold').length;
+      const rejected = students.filter(s => s.status==='rejected').length;
+      document.getElementById('kpiPlaced').textContent = placed;
+      document.getElementById('kpiHold').textContent = hold;
+      document.getElementById('kpiRejected').textContent = rejected;
+      document.getElementById('lastUpdated').textContent = new Date().toLocaleString();
+    }
+
+    // -------------------- Details & Modal --------------------
+    function openDetails(id){
+      const s = students.find(x => x.id===id);
+      const panel = document.getElementById('detailsPanel');
+      panel.innerHTML = `
+        <h3 class="text-lg font-semibold">${s.name}</h3>
+        <div class="text-sm text-slate-600">${s.college} — ${s.degree}</div>
+        <div class="mt-3 grid grid-cols-2 gap-3">
+          <div><strong>Company</strong><div>${s.company || '—'}</div></div>
+          <div><strong>Role</strong><div>${s.role || '—'}</div></div>
+          <div><strong>CTC</strong><div>${s.ctc || '—'}</div></div>
+          <div><strong>Status</strong><div>${s.status}</div></div>
+        </div>
+      `;
+      panel.classList.remove('hidden');
+      panel.scrollIntoView({behavior:'smooth'});
+    }
+
+    function openModal(id){
+      const s = students.find(x => x.id===id);
+      const modal = document.getElementById('modal');
+      const modalContent = document.getElementById('modalContent');
+      modalContent.innerHTML = `
+        <div class="grid gap-2">
+          <div><strong>${s.name}</strong></div>
+          <label class="text-xs">Status</label>
+          <select id="modalStatus" class="px-3 py-2 border rounded">
+            <option value="open">Open</option>
+            <option value="placed">Placed</option>
+            <option value="hold">On Hold</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <label class="text-xs">Company (if placed)</label>
+          <input id="modalCompany" class="px-3 py-2 border rounded" />
+          <label class="text-xs">Role</label>
+          <input id="modalRole" class="px-3 py-2 border rounded" />
+          <label class="text-xs">CTC</label>
+          <input id="modalCtc" class="px-3 py-2 border rounded" />
+        </div>
+      `;
+      document.getElementById('modalStatus').value = s.status;
+      document.getElementById('modalCompany').value = s.company;
+      document.getElementById('modalRole').value = s.role;
+      document.getElementById('modalCtc').value = s.ctc;
+
+      modal.classList.remove('hidden');
+
+      document.getElementById('modalSave').onclick = function(){
+        s.status = document.getElementById('modalStatus').value;
+        s.company = document.getElementById('modalCompany').value;
+        s.role = document.getElementById('modalRole').value;
+        s.ctc = document.getElementById('modalCtc').value;
+        modal.classList.add('hidden');
+        renderKPIs();
+        renderTable();
+      }
+
+      document.getElementById('modalCancel').onclick = function(){ modal.classList.add('hidden'); }
+    }
+
+    // -------------------- Charting --------------------
+    let trendChart, companyChart;
+    function drawCharts(){
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      const labels = [];
+      const placedCounts = [];
+      for(let i=5;i>=0;i--){
+        const d = new Date(); d.setMonth(d.getMonth()-i);
+        labels.push(d.toLocaleString('default',{month:'short',year:'numeric'}));
+        // random-ish trend derived from data
+        placedCounts.push(Math.floor(Math.random()*20) + 5);
+      }
+      if(trendChart) trendChart.destroy();
+      trendChart = new Chart(ctx, {
+        type:'line',
+        data:{labels, datasets:[{label:'Placed', data:placedCounts, tension:0.3}]},
+        options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}
+      });
+
+      const ctx2 = document.getElementById('companyChart').getContext('2d');
+      const compLabels = companies.slice();
+      const compCounts = compLabels.map(c => students.filter(s => s.company===c).length);
+      if(companyChart) companyChart.destroy();
+      companyChart = new Chart(ctx2, {
+        type:'bar',
+        data:{labels:compLabels, datasets:[{label:'Hires', data:compCounts}]},
+        options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}
+      });
+    }
+
+    // -------------------- CSV Export --------------------
+    function exportCSV(){
+      const header = ['id','name','college','degree','company','role','status','ctc'];
+      const rows = students.map(s => header.map(k => `"${(s[k]||'').toString().replace(/"/g,'""')}"`).join(','));
+      const csv = [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csv],{type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'placement_data.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // -------------------- Pagination & Controls --------------------
+    document.getElementById('rowsPerPage').addEventListener('change', (e)=>{ state.perPage = parseInt(e.target.value); state.page = 1; renderTable(); });
+    document.getElementById('nextPage').addEventListener('click', ()=>{ state.page++; renderTable(); });
+    document.getElementById('prevPage').addEventListener('click', ()=>{ if(state.page>1) state.page--; renderTable(); });
+    document.getElementById('filterCollege').addEventListener('change', (e)=>{ state.filterCollege = e.target.value; state.page = 1; renderTable(); });
+    document.getElementById('filterStatus').addEventListener('change', (e)=>{ state.filterStatus = e.target.value; state.page = 1; renderTable(); });
+    document.getElementById('globalSearch').addEventListener('input', (e)=>{ state.search = e.target.value; state.page = 1; renderTable(); });
+    document.getElementById('exportCsv').addEventListener('click', exportCSV);
+    document.getElementById('refreshBtn').addEventListener('click', ()=>{ refreshData(); });
+
+    // -------------------- Simulated Real-time Integration --------------------
+    // This section demonstrates how to integrate a WebSocket or Server-Sent Events in production.
+    // Here we simulate updates so you can see "live" behavior.
+    function simulateRealtimeUpdates(){
+      setInterval(()=>{
+        // randomly pick a student and change status
+        const idx = Math.floor(Math.random()*students.length);
+        const s = students[idx];
+        const before = s.status;
+        if(Math.random()>0.6){
+          s.status = 'placed';
+          s.company = companies[Math.floor(Math.random()*companies.length)];
+          s.role = roles[Math.floor(Math.random()*roles.length)];
+          s.ctc = (3 + Math.floor(Math.random()*12)) + ' LPA';
+        }
+        // update KPIs/charts/table
+        renderKPIs();
+        drawCharts();
+        renderTable();
+      }, 8000);
+    }
+
+    // -------------------- Data refresh / Integration point --------------------
+    function refreshData(){
+      // In production: call your REST API to fetch fresh students list, e.g.
+      // fetch('/api/placements').then(r=>r.json()).then(j=>{ students = j; render... })
+      // For demo, we reseed random data
+      students = seedData(120);
+      populateFilters();
+      renderKPIs();
+      renderTable();
+      drawCharts();
+    }
+
+    function populateFilters(){
+      const fc = document.getElementById('filterCollege');
+      fc.innerHTML = '<option value="all">All Colleges</option>';
+      const set = new Set(students.map(s=>s.college));
+      set.forEach(c => { const opt = document.createElement('option'); opt.value=c; opt.textContent=c; fc.appendChild(opt); });
+    }
+
+    // -------------------- Init --------------------
+    function init(){
+      students = seedData(120);
+      populateFilters();
+      renderKPIs();
+      renderTable();
+      drawCharts();
+      simulateRealtimeUpdates();
+    }
+
+    // -------------------- Expose functions for buttons --------------------
+    window.openModal = openModal;
+    window.openDetails = openDetails;
+
+    // -------------------- Start --------------------
+    init();
+
+  </script>
+  <script>feather.replace()</script>
+</body>
+</html>
